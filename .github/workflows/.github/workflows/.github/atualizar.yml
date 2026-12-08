@@ -1,0 +1,56 @@
+name: Atualizar site
+
+on:
+  schedule:
+    - cron: "0 7 * * *"   # todo dia às 4h da manhã (horário de Brasília)
+  workflow_dispatch:       # botão "Run workflow" para rodar na hora
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  coletar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Coletar dados na Câmara e gerar o site
+        run: python gerar_site.py
+
+      - name: Guardar a conferência de presença
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: conferencia-presenca
+          path: conferencia_presenca.csv
+          if-no-files-found: ignore
+
+      - name: Conferir se a coleta está completa
+        run: python conferir_coleta.py "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/resumo_coleta.json"
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  publicar:
+    needs: coletar          # só roda se a coleta e a conferência passarem
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4
